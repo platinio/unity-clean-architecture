@@ -1,6 +1,6 @@
 # unity-clean-architecture
 
-A Claude Code plugin for Unity C#. Four skills, one reviewer agent, one hook:
+A Claude Code plugin for Unity C#. Four skills, one reviewer agent, two hooks:
 
 | Skill | What it does | When it loads |
 |---|---|---|
@@ -9,8 +9,10 @@ A Claude Code plugin for Unity C#. Four skills, one reviewer agent, one hook:
 | `toolbox` | The Arcane Onyx way of shaping a feature: one-job components, Zenject at scene and character level, a provider interface for what only the game knows, Hermes events when another system must react, designer data in assets and databases; how to detect and install those tools | Designing a feature, deciding where a value lives or how two systems talk |
 | `feature` | A feature document in, reviewed pull requests out: baseline, implement, tests that can fail, readability pass, self-review, hand-off, docs, branch, commits, PRs, independent review, fixes pushed | `/unity-clean-architecture:feature <document>` |
 
-The `reviewer` agent is a read-only context the `feature` skill spawns once per PR. The one hook keeps
-that agent out of scenes, prefabs and assets: a reviewer judges code.
+The `reviewer` agent is a read-only context the `feature` skill spawns once per PR. One hook keeps
+that agent out of scenes, prefabs and assets: a reviewer judges code. The other starts every Unity test run
+through `skills/feature/scripts/start-tests.ps1`, in the foreground, so a run is reported as going only once the
+Editor says it is.
 
 ## Install
 
@@ -82,9 +84,10 @@ patterns to cite. Without them the skills infer from the code and say what they 
 skills/architecture/SKILL.md        the code standard and the readability pass
 skills/code-review/SKILL.md         the review, plus scripts/review-diff.ps1 (a PR's change without its assets)
 skills/toolbox/SKILL.md             the Arcane Onyx way
-skills/feature/SKILL.md             the eleven phases, plus references/ for the Unity CLI, commits and PRs, the hand-off
+skills/feature/SKILL.md             the eleven phases, plus references/ for the Unity CLI, commits and PRs, the hand-off,
+                                    and scripts/ that start a test run, prove it started, and wait for it
 agents/reviewer.md                  the read-only reviewer the feature skill spawns
-hooks/                              the asset guard for the reviewer agent, and tests/ for it
+hooks/                              the asset guard for the reviewer agent and the test-start guard, and tests/ for both
 references/                         shared by the skills, loaded on demand: patterns, GoF, refactoring,
                                     architecture, C# runtime, Unity pitfalls, SOLID in Unity, conventions,
                                     weak tests, real before/after examples, the Arcane Onyx tools
@@ -101,11 +104,12 @@ claude plugin validate .
 claude --plugin-dir .
 ```
 
-After an edit, `/reload-plugins` in the session. `/plugin` shows what is loaded and any errors. The hook's
+After an edit, `/reload-plugins` in the session. `/plugin` shows what is loaded and any errors. The hooks'
 tests run with:
 
 ```bash
 powershell -ExecutionPolicy Bypass -File tests/guard-reviewer-assets.tests.ps1
+powershell -ExecutionPolicy Bypass -File tests/guard-test-starts.tests.ps1
 ```
 
 ## Releasing a change

@@ -73,40 +73,52 @@ compiling | completed | up_to_date`), then `script.attach`.
 
 ## Tests
 
-Launch a run asynchronously; the command returns at once and the Editor writes the result when the run ends.
+Start every run with `scripts/start-tests.ps1`, in the foreground, and say a run is going only after it prints
+`RUNNING`. The plugin's hook blocks any other launch, and a background call to this script. The Editor writes
+the result file only when a run ends, so a launch that failed looks exactly like a run that is still going.
+Twice a session launched by hand, reported "the tests are running", and waited on nothing until the owner
+noticed.
 
 ```bash
-unity command --no-banner --project-path "<project>" --format json test.run --mode editor --async_tests true
-unity command --no-banner --project-path "<project>" --format json test.run --mode editor --async_tests true --filter StaminaMeterTests --filter_type testName
-unity command --no-banner --project-path "<project>" --format json test.run --mode playmode --async_tests true
+powershell -ExecutionPolicy Bypass -File "${CLAUDE_SKILL_DIR}/scripts/start-tests.ps1" -Project "<project>" -Mode editor
+powershell -ExecutionPolicy Bypass -File "${CLAUDE_SKILL_DIR}/scripts/start-tests.ps1" -Project "<project>" -Mode playmode
+powershell -ExecutionPolicy Bypass -File "${CLAUDE_SKILL_DIR}/scripts/start-tests.ps1" -Project "<project>" -Mode editor -Filter StaminaMeterTests -FilterType testName
 ```
 
+The start script checks that the Editor is ready, launches `test.run --async-tests true`, reads the launch's exit
+code and answer, and asks `test.status` until the Editor says `running`. It prints one of:
+
+- `RUNNING: <mode>, <filter>`, with the Editor's request.
+- `FINISHED`, when a short filtered run ended before the first check.
+- `NOT STARTED: <why>`, with the launch's answer and the Editor's status, and exit code 1.
+
+Then wait for the result. This call may run in the background, with a `timeout` of 600000 or more when it doesn't:
+
+```bash
+powershell -ExecutionPolicy Bypass -File "${CLAUDE_SKILL_DIR}/scripts/wait-tests.ps1" -Project "<project>"
+```
+
+It prints `DONE` with the summary and every test that did not pass. It prints `STOPPED WITHOUT A RESULT` when the
+Editor stops reporting a run and writes no result.
+
 - `--mode editor` and `--mode playmode` are two separate runs. `--mode all` has returned EditMode only.
-- `--filter <text>` with `--filter_type testName | assembly | category`; `--include_explicit true` for
-  `[Explicit]` tests. A filter that matches nothing usually means the new test is not compiled yet.
+- Flags use hyphens: `--async-tests`, `--filter-type`, `--include-explicit`. A wrong flag prints the real ones.
+- A filter that matches nothing usually means the new test is not compiled yet: recompile first.
 - Before a PlayMode run, `editor save_all`, unless the open scene is untitled: saving an untitled scene
   raises a Save Scene dialog that blocks the Editor.
 
-**Reading the result.** The Editor writes `<project>/Temp/pipeline_test_status.json` when the run completes;
-while the run is in progress the file is absent (or still the previous run's) and `Temp/pipeline_test_request.json`
-exists. Poll every 10 s. The same JSON comes back as `data.result` of `--format json test.status`, which
-returns the last completed run with no freshness marker, so confirm you are reading your run: a test name you
-just added, or a `total` that changed. The status file is plain JSON and the easier read.
+**The result** is `<project>/Temp/pipeline_test_status.json`, written when the run ends. While a run is on,
+`Temp/pipeline_test_request.json` holds what was asked and `test.status` answers `{"status":"running"}`.
+Result rows use camelCase keys:
 
 ```json
-{ "status": "completed", "duration": 179.41,
-  "summary": { "total": 2269, "passed": 2260, "failed": 6, "skipped": 3, "inconclusive": 0 },
-  "results": [ { "FullName": "Namespace.Class.Method", "Status": "Passed", "Duration": 0.02, "Message": null, "StackTrace": null } ] }
+{ "status": "completed", "duration": 156.62,
+  "summary": { "total": 3299, "passed": 3298, "failed": 1, "skipped": 0, "inconclusive": 0 },
+  "results": [ { "fullName": "Namespace.Class.Method", "status": "Passed", "duration": 0.02, "message": null, "stackTrace": null } ] }
 ```
 
-`results` holds every test; a full suite is thousands of entries. Never print it whole. Summarise:
-
-```bash
-python -c "import json,io,sys; d=json.load(io.open(sys.argv[1],encoding='utf-8')); print(d['status'], d['summary']); [print('FAILED', r['FullName'], '-', (r['Message'] or '').splitlines()[0] if r['Message'] else '') for r in d['results'] if r['Status']=='Failed']" "<project>/Temp/pipeline_test_status.json"
-```
-
-A full EditMode suite of about 2,300 tests took three minutes. Give the Bash call that waits a `timeout` of
-600000 or more.
+`results` holds every test; a full suite is thousands of entries. Never print it whole: `wait-tests.ps1`
+summarises it. A full EditMode suite of about 3,300 tests took under three minutes.
 
 **Do not use `--detach` and `unity job wait` for tests or builds.** Detached jobs do not survive a domain
 reload, and a test run and a player build both trigger one; the job disappears and `job wait` reports
@@ -116,7 +128,7 @@ path that holds.
 ## Player build
 
 ```bash
-unity command --no-banner --project-path "<project>" --format json build.run --confirm true --outputPath "Builds/feature-gate/FeatureGate.exe"
+unity command --no-banner --project-path "<project>" --format json build.run --confirm true --output-path "Builds/feature-gate/FeatureGate.exe"
 ```
 
 - Without `--confirm true` the command refuses: "this triggers a player build. Pass confirm=true to build, or
@@ -173,7 +185,7 @@ python -c "import json,io,sys; r=json.load(io.open(sys.argv[1],encoding='utf-8')
 | `editor.save_all` | save open scenes; before `scene.open`, play mode, a recompile and a build |
 | `scene.open --path Assets/Scenes/X.unity` | open a scene (`--additive true` to add it) |
 | `editor.playmode.start`, `editor.playmode.stop` | enter and leave play mode |
-| `capture.game_view --save_path <path>` | a PNG of the Game view; the default `source=screen` includes overlay UI |
+| `capture.game_view --output-path <path>` | a PNG of the Game view; the default `source=screen` includes overlay UI |
 | `script.eval`, `script.eval_file` | arbitrary C# in the Editor: the text compiles as a statement body, so no `using` directives, fully qualified types, and `return` a value to get one back; `eval_file` caps its timeout at 30000 ms |
 
 `unity command --project-path "<project>" --query <word>` lists the commands whose name or description

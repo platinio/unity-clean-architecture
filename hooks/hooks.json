@@ -1,5 +1,5 @@
 {
-  "description": "unity-clean-architecture: keeps the reviewer agent out of Unity asset files. The guard exits 0 for every other caller.",
+  "description": "unity-clean-architecture: keeps the reviewer agent out of Unity asset files, and starts every Unity test run through start-tests.ps1, in the foreground.",
   "hooks": {
     "PreToolUse": [
       {
@@ -14,6 +14,22 @@
               "Bypass",
               "-File",
               "${CLAUDE_PLUGIN_ROOT}/hooks/guard-reviewer-assets.ps1"
+            ]
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell.exe",
+            "args": [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              "${CLAUDE_PLUGIN_ROOT}/hooks/guard-test-starts.ps1"
             ]
           }
         ]

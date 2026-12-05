@@ -3,7 +3,7 @@
   "owner": { "name": "James Roman" },
   "metadata": {
     "description": "Claude Code plugins by James Roman",
-    "version": "1.0.0"
+    "version": "1.0.2"
   },
   "plugins": [
     {
